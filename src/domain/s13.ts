@@ -32,6 +32,16 @@ export function fechaS13(f: Fecha | null | undefined): string {
   return `${d}/${m}/${a.slice(2)}`;
 }
 
+/** Fecha tal como va escrita en la hoja impresa: dd/mm/aaaa. */
+export function fechaHojaS13(f: Fecha | null | undefined): string {
+  if (!f) return "";
+  const [a, m, d] = f.split("-");
+  return `${d}/${m}/${a}`;
+}
+
+/** Territorios por hoja impresa, como en el formato en papel (1-20 y 21-39). */
+export const RENGLONES_S13 = 20;
+
 export interface BloqueS13 {
   asignacion: AsignacionTerritorio;
   persona: Persona | undefined;
@@ -39,11 +49,14 @@ export interface BloqueS13 {
 
 export interface RenglonS13 {
   territorio: Territorio;
-  /** Columna de acarreo: última vez completado antes del año reportado. */
+  /** Columna de acarreo: última vez completado antes de lo que trae esta hoja. */
   ultimaVezCompletado: Fecha | null;
   bloques: BloqueS13[];
-  /** Asignaciones del año que no cupieron en la hoja. */
-  excedente: number;
+}
+
+/** Una hoja impresa del S-13: hasta cuatro bloques por territorio. */
+export interface HojaS13 {
+  renglones: RenglonS13[];
 }
 
 export function asignacionesDe(db: BaseDatos, territorioId: number): AsignacionTerritorio[] {
@@ -79,28 +92,57 @@ export function ultimaVezCompletado(
   return previas.length ? previas[previas.length - 1] : territorio.ultimaVezCompletado ?? null;
 }
 
-export function construirS13(
+/**
+ * Las hojas del año de servicio para un rango de territorios, como se llenan
+ * en papel: se escribe en orden de fecha y, en cuanto un territorio necesita
+ * un quinto bloque, se empieza hoja nueva para todos desde esa fecha. En la
+ * hoja nueva, «última fecha en que se completó» lleva lo último que quedó
+ * anotado en las hojas anteriores (o en años anteriores, en la primera).
+ */
+export function hojasS13(
   db: BaseDatos,
   anioServicio: number,
   desde: number,
   hasta: number,
-): RenglonS13[] {
+): HojaS13[] {
   const personas = new Map(db.personas.map((p) => [p.id, p]));
-  return db.territorios
+  const territorios = db.territorios
     .filter((t) => t.id >= desde && t.id <= hasta)
-    .sort((a, b) => a.id - b.id)
-    .map((territorio) => {
-      const delAnio = asignacionesDe(db, territorio.id).filter((a) => a.anioServicio === anioServicio);
-      return {
-        territorio,
-        ultimaVezCompletado: ultimaVezCompletado(db, territorio, anioServicio),
-        bloques: delAnio.slice(0, BLOQUES_S13).map((a) => ({
-          asignacion: a,
-          persona: personas.get(a.personaId),
-        })),
-        excedente: Math.max(0, delAnio.length - BLOQUES_S13),
-      };
-    });
+    .sort((a, b) => a.id - b.id);
+  const delAnio = db.asignaciones
+    .filter((a) => a.anioServicio === anioServicio && a.territorioId >= desde && a.territorioId <= hasta)
+    .sort((x, y) =>
+      x.fechaAsignacion < y.fechaAsignacion ? -1 : x.fechaAsignacion > y.fechaAsignacion ? 1 : x.territorioId - y.territorioId,
+    );
+
+  const paginas: AsignacionTerritorio[][] = [[]];
+  let usados = new Map<number, number>();
+  for (const a of delAnio) {
+    if ((usados.get(a.territorioId) ?? 0) >= BLOQUES_S13) {
+      paginas.push([]);
+      usados = new Map();
+    }
+    paginas[paginas.length - 1].push(a);
+    usados.set(a.territorioId, (usados.get(a.territorioId) ?? 0) + 1);
+  }
+
+  const ultima = new Map<number, Fecha | null>(
+    territorios.map((t) => [t.id, ultimaVezCompletado(db, t, anioServicio)]),
+  );
+  return paginas.map((pagina) => {
+    const renglones = territorios.map((territorio) => ({
+      territorio,
+      ultimaVezCompletado: ultima.get(territorio.id) ?? null,
+      bloques: pagina
+        .filter((a) => a.territorioId === territorio.id)
+        .map((a) => ({ asignacion: a, persona: personas.get(a.personaId) })),
+    }));
+    for (const r of renglones) {
+      const completadas = r.bloques.map((b) => b.asignacion.fechaCompletado).filter(Boolean) as Fecha[];
+      if (completadas.length) ultima.set(r.territorio.id, completadas.sort()[completadas.length - 1]);
+    }
+    return { renglones };
+  });
 }
 
 /** Años de servicio con movimiento, del más reciente al más antiguo. */

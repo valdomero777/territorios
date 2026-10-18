@@ -558,57 +558,138 @@ table.tabla.matriz td, table.tabla.matriz th { padding: 4px 6px; }
 
 /* ------------------------------------------------------------- hoja S-13 */
 
+/*
+ * Calco de la plantilla Word del S-13 (A4 vertical). Todas las medidas salen
+ * del .docx: márgenes de página, anchos de columna en twips pasados a mm,
+ * grosores de línea (3 pt contorno y columna de acarreo, 1.5 pt entre
+ * territorios y entre bloques, 0.5 pt dentro del bloque), gris D9D9D9 con
+ * texto 404040 en el encabezado, Arial a 14/12/11/10/9/8 pt. No ajustar a ojo:
+ * la hoja tiene que salir idéntica a la de papel.
+ */
+.hojas-s13 {
+  display: grid;
+  gap: 16px;
+  justify-content: start;
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
 .hoja-s13 {
+  position: relative;
+  box-sizing: border-box;
+  width: 210mm;
+  height: 297mm;
+  padding: 0 12.7mm;
   background: #fff;
   color: #000;
-  border: 1px solid var(--borde);
-  border-radius: var(--radio);
-  padding: 16px;
-  overflow-x: auto;
+  font-family: Arial, Arimo, "Liberation Sans", Helvetica, sans-serif;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
-.s13-titulo { text-align: center; font-size: 1rem; letter-spacing: 0.02em; margin-bottom: 10px; }
-
-.s13-anio {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid #000;
-  padding: 3px 10px;
-  margin-bottom: 8px;
-  font-size: 0.8rem;
+.hoja-s13 .s13-titulo {
+  position: absolute;
+  top: 19mm;
+  left: 12.7mm;
+  right: 12.7mm;
+  margin: 0;
+  text-align: center;
+  font-size: 14pt;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0;
 }
 
-table.s13 {
-  width: 100%;
+.hoja-s13 .s13-anio {
+  position: absolute;
+  top: 29.3mm;
+  left: 12.7mm;
+  display: flex;
+  align-items: flex-end;
+  font-size: 12pt;
+  font-weight: 700;
+  line-height: 1.15;
+}
+.s13-anio-rotulo { width: 35mm; }
+.s13-anio-valor {
+  width: 19.4mm;
+  text-align: center;
+  border-bottom: 1pt solid #000;
+}
+
+.hoja-s13 table.s13 {
+  position: absolute;
+  top: 38mm;
+  left: calc(12.7mm - 0.53mm);
+  width: 185.6mm;
   border-collapse: collapse;
-  font-size: 0.7rem;
   table-layout: fixed;
+  border: 3pt solid #000;
 }
+.s13-c-num { width: 12.5mm; }
+.s13-c-ultima { width: 22.5mm; }
+.s13-c-fecha { width: 18.82mm; }
+
 table.s13 th,
 table.s13 td {
-  border: 1px solid #000;
-  padding: 2px 3px;
-  vertical-align: middle;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-table.s13 th { font-weight: 600; text-align: center; font-size: 0.62rem; line-height: 1.15; }
-table.s13 .s13-num { width: 42px; text-align: center; font-weight: 700; }
-table.s13 .s13-ultima { width: 74px; text-align: center; }
-table.s13 .s13-persona {
+  border: 0.5pt solid #000;
+  padding: 0 0.5mm;
   text-align: center;
-  font-size: 0.64rem;
-  text-transform: uppercase;
-  height: 17px;
+  overflow: hidden;
   white-space: nowrap;
+  line-height: 1.15;
 }
-table.s13 .s13-fechas td { text-align: center; height: 17px; }
-table.s13 tbody tr.s13-nombres td { border-bottom-style: none; }
-table.s13 tbody tr.s13-fechas td { border-top-style: none; }
 
-.s13-nota { font-size: 0.6rem; margin: 6px 0 0; }
-.s13-pie { font-size: 0.6rem; text-align: right; margin: 2px 0 0; }
+table.s13 thead th {
+  background: #d9d9d9;
+  color: #404040;
+  font-weight: 400;
+  white-space: normal;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+table.s13 tr.s13-enc1 { height: 5.6mm; }
+table.s13 tr.s13-enc1 th { font-size: 9pt; vertical-align: middle; }
+table.s13 tr.s13-enc2 { height: 6.9mm; }
+/* «Fecha en que» a 8 pt cabe justo en la columna; con el margen de Word el
+   navegador lo parte en tres renglones, así que aquí va casi sin margen. */
+table.s13 tr.s13-enc2 th { font-size: 8pt; vertical-align: top; padding: 0.2mm 0 0; }
+table.s13 thead th.s13-num,
+table.s13 thead th.s13-ultima,
+table.s13 tr.s13-enc2 th { border-bottom-width: 1.5pt; }
+
+/* Columna de acarreo cerrada con línea gruesa; bloques separados con 1.5 pt. */
+table.s13 .s13-ultima { border-right-width: 3pt; }
+table.s13 .s13-ini { border-left-width: 1.5pt; }
+
+table.s13 tbody tr { height: 5.08mm; }
+table.s13 tbody tr.s13-nombres td { border-top-width: 1.5pt; }
+table.s13 tbody td.s13-num,
+table.s13 tbody td.s13-ultima { font-size: 11pt; vertical-align: middle; }
+table.s13 tbody td { font-size: 10pt; vertical-align: bottom; }
+table.s13 tbody td.s13-persona { padding-top: 0.7mm; }
+table.s13 tbody td.s13-largo { font-size: 8pt; }
+
+.hoja-s13 .s13-nota {
+  position: absolute;
+  top: 256.4mm;
+  left: 12.7mm;
+  margin: 0;
+  font-size: 10pt;
+  line-height: 1.15;
+}
+.hoja-s13 .s13-pie {
+  position: absolute;
+  top: 280.5mm;
+  left: 12.7mm;
+  margin: 0;
+  font-size: 10pt;
+  line-height: 1.15;
+}
+
+@page s13 {
+  size: A4 portrait;
+  margin: 0;
+}
 
 @media print {
   @page { size: A4 portrait; margin: 10mm; }
@@ -616,12 +697,11 @@ table.s13 tbody tr.s13-fechas td { border-top-style: none; }
   .contenido { overflow: visible; padding: 0; }
   body { background: #fff; }
   .tarjeta { box-shadow: none; break-inside: avoid; }
-  .hoja-s13, .hoja-rol { border: 0; padding: 0; overflow: visible; }
+  .hoja-rol { border: 0; padding: 0; overflow: visible; }
+  .hojas-s13 { display: block; overflow: visible; padding: 0; }
+  .hoja-s13 { page: s13; box-shadow: none; break-after: page; }
+  .hoja-s13:last-child { break-after: auto; }
   table.rol td { height: 88px; font-size: 7.5pt; }
   table.rol th { font-size: 8pt; }
   table.rol tr { break-inside: avoid; }
-  table.s13 { font-size: 8pt; }
-  table.s13 th { font-size: 6.5pt; }
-  table.s13 .s13-persona { font-size: 7pt; }
-  table.s13 tr { break-inside: avoid; }
 }
