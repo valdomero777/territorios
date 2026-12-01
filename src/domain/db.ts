@@ -189,13 +189,17 @@ export function migrar(db: BaseDatos): BaseDatos {
 
   const territorios: Territorio[] = guardados.map((t) => {
     const delMapa = base.territorios.find((x) => x.id === t.id);
-    const cuadras = t.cuadras.map((c) => {
+    const cuadras = t.cuadras.flatMap((c) => {
       const origen = c.origen ?? c.id;
       vistas.add(origen);
       const g = geometria.get(origen);
-      return g
-        ? { ...g, id: c.id, origen, letra: c.letra, activa: c.activa ?? true, notas: c.notas }
-        : { ...c, origen };
+      if (g) return [{ ...g, id: c.id, origen, letra: c.letra, activa: c.activa ?? true, notas: c.notas }];
+      // Una cuadra que el mapa base no conoce solo se puede dibujar si trae su
+      // propia forma (dada de alta a mano). Si no trae ninguna es de otra
+      // numeración —p.ej. la 39-K del 04/26 vista con el mapa 11/26, mientras
+      // no se importe la migración— y se deja fuera en vez de tumbar la app.
+      const conForma = c.latlng?.length || db.geometriaEditada?.[c.id]?.length;
+      return conForma ? [{ ...c, origen }] : [];
     });
     return {
       ...(delMapa ?? t),
