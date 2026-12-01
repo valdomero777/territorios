@@ -2,7 +2,15 @@ import { useMemo, useState } from "react";
 import { Modal, Vacio, confirmar } from "../components/ui";
 import { PALETA } from "../components/graficas";
 import { ReporteS13 } from "./ReporteS13";
-import { anioServicioDe, asignacionAbierta, asignacionesDe, fechaS13, ultimaVezCompletado } from "../domain/s13";
+import {
+  REVISION_VIGENTE,
+  anioServicioDe,
+  asignacionAbierta,
+  asignacionesDe,
+  fechaS13,
+  revisionDe,
+  ultimaVezCompletado,
+} from "../domain/s13";
 import { diasEntre, fechaCorta, haceTexto, hoy } from "../domain/fechas";
 import type { AsignacionTerritorio, Territorio } from "../domain/tipos";
 import { useApp } from "../hooks/useApp";
@@ -248,27 +256,35 @@ function HistorialAsignaciones() {
             </thead>
             <tbody>
               {cerradas.slice(0, 100).map((a) => {
-                const t = db.territorios.find((x) => x.id === a.territorioId);
+                // Un renglón llenado con otra numeración no es el territorio de hoy
+                // con ese número: se muestra tal cual se anotó y no se reabre.
+                const viejo = revisionDe(a) !== REVISION_VIGENTE;
+                const t = viejo ? undefined : db.territorios.find((x) => x.id === a.territorioId);
                 const p = db.personas.find((x) => x.id === a.personaId);
                 return (
                   <tr key={a.id}>
-                    <td>{t?.nombre ?? a.territorioId}</td>
+                    <td>
+                      {viejo ? `Territorio ${a.territorioId}` : t?.nombre ?? a.territorioId}
+                      {viejo && <span className="chico suave"> · mapa {revisionDe(a)}</span>}
+                    </td>
                     <td>{p?.nombre ?? "—"}</td>
                     <td className="mono chico">{fechaS13(a.fechaAsignacion)}</td>
                     <td className="mono chico">{fechaS13(a.fechaCompletado)}</td>
                     <td className="mono chico">{diasEntre(a.fechaAsignacion, a.fechaCompletado!)}</td>
                     <td>
-                      <button
-                        className="btn fantasma chico"
-                        title="Reabrir"
-                        onClick={() => {
-                          if (confirmar("Reabrir quita la fecha de completado y los registros que generó. ¿Continuar?")) {
-                            acciones.reabrirAsignacion(a.id);
-                          }
-                        }}
-                      >
-                        ↺
-                      </button>
+                      {!viejo && (
+                        <button
+                          className="btn fantasma chico"
+                          title="Reabrir"
+                          onClick={() => {
+                            if (confirmar("Reabrir quita la fecha de completado y los registros que generó. ¿Continuar?")) {
+                              acciones.reabrirAsignacion(a.id);
+                            }
+                          }}
+                        >
+                          ↺
+                        </button>
+                      )}
                     </td>
                   </tr>
                 );

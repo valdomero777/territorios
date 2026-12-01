@@ -1,5 +1,15 @@
 import { useMemo, useState } from "react";
-import { BLOQUES_S13, RENGLONES_S13, anioServicioDe, fechaHojaS13, hojasS13 } from "../domain/s13";
+import {
+  BLOQUES_S13,
+  RENGLONES_S13,
+  REVISION_VIGENTE,
+  anioServicioDe,
+  fechaHojaS13,
+  hojasS13,
+  rangosS13,
+  revisionesDelAnio,
+  totalTerritoriosDe,
+} from "../domain/s13";
 import type { HojaS13, RenglonS13 } from "../domain/s13";
 import { hoy } from "../domain/fechas";
 import { useApp } from "../hooks/useApp";
@@ -11,15 +21,12 @@ import { useApp } from "../hooks/useApp";
  * plantilla .docx (ver `index.css`, sección S-13); si se cambia algo aquí, la
  * hoja impresa deja de ser idéntica a la de papel.
  *
- * Cada hoja tiene 20 renglones (1-20 y 21-39) y cuatro bloques por territorio;
+ * Cada hoja tiene 20 renglones (1-20, 21-40…) y cuatro bloques por territorio;
  * cuando un territorio necesita un quinto bloque se empieza hoja nueva, como
- * en papel (ver `hojasS13`).
+ * en papel (ver `hojasS13`). Si el año de servicio cruzó un cambio de mapa, las
+ * hojas de cada numeración van aparte: no se mezcla el territorio 4 del mapa
+ * viejo con el 4 del nuevo.
  */
-
-const RANGOS = [
-  { nombre: "1-20", desde: 1, hasta: 20 },
-  { nombre: "21-39", desde: 21, hasta: 39 },
-];
 
 /** En la plantilla los nombres van a 10 pt y bajan a 8 pt cuando no caben. */
 const NOMBRE_LARGO = 15;
@@ -28,6 +35,7 @@ export function ReporteS13() {
   const { db } = useApp();
   const [anio, setAnio] = useState(anioServicioDe(hoy()));
   const [rango, setRango] = useState(0);
+  const [elegida, setRevision] = useState(REVISION_VIGENTE);
 
   const anios = useMemo(() => {
     const s = new Set(db.asignaciones.map((a) => a.anioServicio));
@@ -35,8 +43,14 @@ export function ReporteS13() {
     return [...s].sort((a, b) => b - a);
   }, [db.asignaciones]);
 
-  const r = RANGOS[rango];
-  const hojas = useMemo(() => hojasS13(db, anio, r.desde, r.hasta), [db, anio, r.desde, r.hasta]);
+  const revisiones = useMemo(() => revisionesDelAnio(db, anio), [db, anio]);
+  const revision = revisiones.includes(elegida) ? elegida : revisiones[0];
+  const rangos = useMemo(() => rangosS13(totalTerritoriosDe(db, revision)), [db, revision]);
+  const r = rangos[Math.min(rango, rangos.length - 1)] ?? { nombre: "1-20", desde: 1, hasta: 20 };
+  const hojas = useMemo(
+    () => hojasS13(db, anio, r.desde, r.hasta, revision),
+    [db, anio, r.desde, r.hasta, revision],
+  );
 
   return (
     <>
@@ -44,7 +58,8 @@ export function ReporteS13() {
         <div>
           <h2>Registro de asignación de territorio (S-13)</h2>
           <p className="chico suave" style={{ margin: 0 }}>
-            Año de servicio {anio}, territorios {r.nombre}:{" "}
+            Año de servicio {anio}, territorios {r.nombre}
+            {revisiones.length > 1 ? ` del mapa ${revision}` : ""}:{" "}
             {hojas.length === 1 ? "1 hoja" : `${hojas.length} hojas`}.
           </p>
         </div>
@@ -55,10 +70,31 @@ export function ReporteS13() {
               {anios.map((a) => <option key={a} value={a}>{a}</option>)}
             </select>
           </label>
+          {revisiones.length > 1 && (
+            <label className="fila chico suave" style={{ gap: 6 }}>
+              Mapa
+              <select
+                className="btn chico"
+                value={revision}
+                onChange={(e) => {
+                  setRevision(e.target.value);
+                  setRango(0);
+                }}
+              >
+                {revisiones.map((x) => (
+                  <option key={x} value={x}>{x === REVISION_VIGENTE ? `${x} (vigente)` : x}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="fila chico suave" style={{ gap: 6 }}>
             Territorios
-            <select className="btn chico" value={rango} onChange={(e) => setRango(Number(e.target.value))}>
-              {RANGOS.map((x, i) => <option key={x.nombre} value={i}>{x.nombre}</option>)}
+            <select
+              className="btn chico"
+              value={Math.min(rango, rangos.length - 1)}
+              onChange={(e) => setRango(Number(e.target.value))}
+            >
+              {rangos.map((x, i) => <option key={x.nombre} value={i}>{x.nombre}</option>)}
             </select>
           </label>
           <button className="btn primario" onClick={() => window.print()}>Imprimir</button>
@@ -116,10 +152,10 @@ function Hoja({ hoja, anio }: { hoja: HojaS13; anio: number }) {
         </thead>
         <tbody>
           {renglones.map((f, k) => {
-            const clave = f?.territorio.id ?? `vacio-${k}`;
+            const clave = f?.territorioId ?? `vacio-${k}`;
             return [
               <tr key={`n-${clave}`} className="s13-nombres">
-                <td rowSpan={2} className="s13-num">{f?.territorio.id ?? ""}</td>
+                <td rowSpan={2} className="s13-num">{f?.territorioId ?? ""}</td>
                 <td rowSpan={2} className="s13-ultima">{fechaHojaS13(f?.ultimaVezCompletado)}</td>
                 {Array.from({ length: BLOQUES_S13 }, (_, i) => {
                   const nombre = (f?.bloques[i]?.persona?.nombre ?? "").toUpperCase();

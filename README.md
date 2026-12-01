@@ -192,7 +192,7 @@ Cuando la congregación emita una revisión nueva, se corren los cuatro pasos en
 
 ```bash
 pip install pymupdf shapely
-python tools/extraer_mapa.py       # PDF -> geometría, territorios y cuadras
+python tools/extraer_mapa.py A:\Descargas\Terr1126.pdf   # PDF -> geometría, territorios y cuadras
 python tools/descargar_osm.py      # red vial real de la zona
 python tools/georreferenciar.py    # ajuste PDF -> coordenadas (imprime el error en metros)
 python tools/generar_geo.py        # mapa.json final + contorno rojo
@@ -201,12 +201,26 @@ python tools/generar_geo.py        # mapa.json final + contorno rojo
 
 `extraer_mapa.py` agrupa cada cuadra con su territorio por color y adyacencia, y avisa de las
 inconsistencias del mapa origen. En la revisión 04/26 detectó una: la letra `F` aparece dos veces
-en el territorio 5, y la segunda se renombró a `J`.
+en el territorio 5, y la segunda se renombró a `J`. En la 11/26 descartó una `K` que quedó debajo
+de la 4-E. Las letras que el PDF junta en una sola línea («B C») se separan; antes se perdían, y
+así le faltaron la B y la C al territorio 26 del mapa 04/26.
 
 **Los datos capturados no se pierden al actualizar el mapa.** Cada cuadra guarda un identificador
 `origen` que no cambia aunque se mueva de territorio; al arrancar, la app conserva lo que editaste
 (nombres, zonas, bajas, notas, reorganizaciones) y refresca solamente la geometría, incorporando
 las cuadras nuevas que traiga la revisión.
+
+Eso vale mientras la revisión **conserve la numeración**. Si la congregación renumera (como la
+11/26, que pasó de 39 a 45 territorios), el identificador `4-H` del mapa viejo no es la misma
+manzana que el `4-H` del nuevo, y los datos se migran aparte, una sola vez:
+
+- Se cruza cada cuadra vieja con la nueva por su geometría real y se traducen los registros a la
+  numeración nueva, de modo que la app sigue sabiendo cuándo se trabajó cada manzana.
+- `config.revisionMapa` dice con qué numeración están guardados los datos. Si no coincide con el
+  mapa de la app, aparece un aviso para no registrar nada hasta importar la migración.
+- El S-13 no se traduce: cada renglón guarda en `mapa` la revisión con que se llenó, y las hojas
+  de una numeración retirada se siguen imprimiendo con sus números de entonces
+  (`config.mapasAnteriores` guarda cuántos territorios tenía y su acarreo).
 
 ### Corregir la forma de una cuadra a mano
 

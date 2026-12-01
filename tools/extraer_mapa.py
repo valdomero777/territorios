@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Extrae el mapa de territorios del PDF a un JSON consumible por la app."""
+"""Extrae el mapa de territorios del PDF a un JSON consumible por la app.
+
+Uso: python tools/extraer_mapa.py [ruta del PDF]   (por omisión, el último mapa)
+"""
 import fitz, json, math, collections, re, os, sys
 
 sys.stdout.reconfigure(encoding="utf-8")
-SRC = r"A:\Descargas\Mapaterritorio0426.pdf"
+SRC = sys.argv[1] if len(sys.argv) > 1 else r"A:\Descargas\Terr1126.pdf"
 OUT = os.path.dirname(os.path.abspath(__file__))
 
 doc = fitz.open(SRC)
@@ -83,8 +86,26 @@ for b in page.get_text("dict")["blocks"]:
             "rot": round(math.degrees(math.atan2(dy, dx)), 1),
         })
 
-badges = [l for l in lines if re.fullmatch(r"\d{1,2}", l["t"]) and 1 <= int(l["t"]) <= 39]
-assert len(badges) == 39, len(badges)
+# Letras de cuadra que el PDF agrupa en una sola línea ("B C", "G F"): se separan
+# en palabras para no perder ninguna. Antes se descartaban enteras (así se
+# perdieron la 26-B y la 26-C del mapa 04/26).
+for l in [l for l in lines if re.fullmatch(r"[A-Z](\s+[A-Z])+", l["t"])]:
+    lines.remove(l)
+    for x0, y0, x1, y1, w, *_ in page.get_text("words"):
+        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        if (re.fullmatch(r"[A-Z]", w) and l["bbox"][0] - 1 <= cx <= l["bbox"][2] + 1
+                and l["bbox"][1] - 1 <= cy <= l["bbox"][3] + 1):
+            lines.append({"t": w, "bbox": [x0, y0, x1, y1], "c": (cx, cy),
+                          "size": l["size"], "rot": l["rot"]})
+
+# Los números de territorio van del 1 al N sin huecos (N cambia entre revisiones).
+badges = [l for l in lines if re.fullmatch(r"\d{1,2}", l["t"]) and int(l["t"]) >= 1]
+TOTAL = max(int(b["t"]) for b in badges)
+assert sorted(int(b["t"]) for b in badges) == list(range(1, TOTAL + 1)), \
+    sorted(int(b["t"]) for b in badges)
+
+# La revisión viene impresa bajo el título, p.ej. "11/26".
+REVISION = next((l["t"].strip() for l in lines if re.fullmatch(r"\d{2}/\d{2}", l["t"].strip())), "?")
 
 letters = [l for l in lines if re.fullmatch(r"[A-Z]", l["t"])]
 
@@ -182,8 +203,24 @@ byterr = collections.defaultdict(list)
 for c in cuadras:
     byterr[c["terr"]].append(c)
 
-# desambiguar letras repetidas dentro de un territorio (error del mapa origen)
+# Dos letras sobre el mismo polígono: si una rompe la secuencia A, B, C... es un
+# rótulo viejo que quedó debajo (la "K" bajo la 4-E del mapa 11/26) y se descarta.
+# Si no la rompe, son cuadras de verdad que el PDF dibuja como una sola mancha
+# (43-45 en el 11/26) y se conservan como siempre.
 avisos = []
+for t, cs in byterr.items():
+    por_poly = collections.defaultdict(list)
+    for c in cs:
+        por_poly[c["poly"]["i"]].append(c)
+    ultima = chr(64 + len(cs))
+    for dup in por_poly.values():
+        dup.sort(key=lambda c: c["letra"])
+        for extra in [c for c in dup[1:] if c["letra"] > ultima]:
+            avisos.append(f"T{t}: '{extra['letra']}' cae sobre el polígono de "
+                          f"'{dup[0]['letra']}' y rompe la secuencia -> se descarta")
+            cs.remove(extra)
+
+# desambiguar letras repetidas dentro de un territorio (error del mapa origen)
 for t, cs in byterr.items():
     cnt = collections.Counter(c["letra"] for c in cs)
     for letra, n in list(cnt.items()):
@@ -267,9 +304,9 @@ for t in sorted(byterr):
 
 data = {
     "meta": {
-        "origen": "Mapaterritorio0426.pdf",
+        "origen": os.path.basename(SRC),
         "congregacion": "Las Nubes, Dgo.",
-        "revision": "04/26",
+        "revision": REVISION,
         "viewBox": [0, 0, round(W, 1), round(H, 1)],
         "escala": escala,
         "totalTerritorios": len(territorios),

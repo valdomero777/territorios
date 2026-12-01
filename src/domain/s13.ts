@@ -6,8 +6,17 @@
  * asignó / fecha en que se completó».
  */
 
-import { desdeFecha } from "./fechas";
+import { desdeFecha, hoy } from "./fechas";
+import { mapaBase } from "./mapa";
 import type { AsignacionTerritorio, BaseDatos, Fecha, Persona, Territorio } from "./tipos";
+
+/** Revisión del mapa vigente (la numeración con la que se asigna hoy). */
+export const REVISION_VIGENTE = mapaBase.meta.revision;
+
+/** Revisión con cuya numeración se llenó un renglón; sin marca, el mapa vigente. */
+export const revisionDe = (a: AsignacionTerritorio): string => a.mapa ?? REVISION_VIGENTE;
+
+const esVigente = (a: AsignacionTerritorio) => revisionDe(a) === REVISION_VIGENTE;
 
 /** Bloques de asignación que caben en una hoja del formato oficial. */
 export const BLOQUES_S13 = 4;
@@ -39,8 +48,35 @@ export function fechaHojaS13(f: Fecha | null | undefined): string {
   return `${d}/${m}/${a}`;
 }
 
-/** Territorios por hoja impresa, como en el formato en papel (1-20 y 21-39). */
+/** Territorios por hoja impresa, como en el formato en papel (1-20, 21-40…). */
 export const RENGLONES_S13 = 20;
+
+/** Rangos de territorios por hoja: 1-20, 21-40, 41-45… según cuántos haya. */
+export function rangosS13(total: number): { nombre: string; desde: number; hasta: number }[] {
+  const rangos = [];
+  for (let desde = 1; desde <= total; desde += RENGLONES_S13) {
+    const hasta = Math.min(desde + RENGLONES_S13 - 1, total);
+    rangos.push({ nombre: `${desde}-${hasta}`, desde, hasta });
+  }
+  return rangos;
+}
+
+/** Cuántos territorios tenía la numeración de una revisión. */
+export function totalTerritoriosDe(db: BaseDatos, revision: string): number {
+  if (revision === REVISION_VIGENTE) return Math.max(0, ...db.territorios.map((t) => t.id));
+  return db.config.mapasAnteriores?.find((m) => m.revision === revision)?.totalTerritorios ?? 0;
+}
+
+/**
+ * Revisiones del mapa con renglones en un año de servicio, la vigente primero.
+ * La vigente siempre está en el año en curso (es donde se va a anotar); en un
+ * año pasado, solo si tiene renglones.
+ */
+export function revisionesDelAnio(db: BaseDatos, anioServicio: number): string[] {
+  const s = new Set(db.asignaciones.filter((a) => a.anioServicio === anioServicio).map(revisionDe));
+  if (!s.size || anioServicio >= anioServicioDe(hoy())) s.add(REVISION_VIGENTE);
+  return [...s].sort((a, b) => (a === REVISION_VIGENTE ? -1 : b === REVISION_VIGENTE ? 1 : b.localeCompare(a)));
+}
 
 export interface BloqueS13 {
   asignacion: AsignacionTerritorio;
@@ -48,7 +84,7 @@ export interface BloqueS13 {
 }
 
 export interface RenglonS13 {
-  territorio: Territorio;
+  territorioId: number;
   /** Columna de acarreo: última vez completado antes de lo que trae esta hoja. */
   ultimaVezCompletado: Fecha | null;
   bloques: BloqueS13[];
@@ -59,15 +95,40 @@ export interface HojaS13 {
   renglones: RenglonS13[];
 }
 
+/** Renglones de un territorio del mapa vigente (los de numeraciones viejas no cuentan). */
 export function asignacionesDe(db: BaseDatos, territorioId: number): AsignacionTerritorio[] {
   return db.asignaciones
-    .filter((a) => a.territorioId === territorioId)
+    .filter((a) => a.territorioId === territorioId && esVigente(a))
     .sort((x, y) => (x.fechaAsignacion < y.fechaAsignacion ? -1 : x.fechaAsignacion > y.fechaAsignacion ? 1 : 0));
 }
 
 /** La asignación abierta de un territorio, si alguien lo trae en este momento. */
 export function asignacionAbierta(db: BaseDatos, territorioId: number): AsignacionTerritorio | null {
-  return db.asignaciones.find((a) => a.territorioId === territorioId && a.fechaCompletado === null) ?? null;
+  return (
+    db.asignaciones.find((a) => a.territorioId === territorioId && a.fechaCompletado === null && esVigente(a)) ??
+    null
+  );
+}
+
+/** Último «completado» de un número de territorio en una numeración, antes del año dado. */
+function ultimaCompletada(
+  db: BaseDatos,
+  revision: string,
+  territorioId: number,
+  anioServicio: number,
+  acarreo: Fecha | null | undefined,
+): Fecha | null {
+  const previas = db.asignaciones
+    .filter(
+      (a) =>
+        a.territorioId === territorioId &&
+        revisionDe(a) === revision &&
+        a.fechaCompletado !== null &&
+        a.anioServicio < anioServicio,
+    )
+    .map((a) => a.fechaCompletado as Fecha)
+    .sort();
+  return previas.length ? previas[previas.length - 1] : acarreo ?? null;
 }
 
 /**
@@ -80,16 +141,7 @@ export function ultimaVezCompletado(
   territorio: Territorio,
   anioServicio: number,
 ): Fecha | null {
-  const previas = db.asignaciones
-    .filter(
-      (a) =>
-        a.territorioId === territorio.id &&
-        a.fechaCompletado !== null &&
-        a.anioServicio < anioServicio,
-    )
-    .map((a) => a.fechaCompletado as Fecha)
-    .sort();
-  return previas.length ? previas[previas.length - 1] : territorio.ultimaVezCompletado ?? null;
+  return ultimaCompletada(db, REVISION_VIGENTE, territorio.id, anioServicio, territorio.ultimaVezCompletado);
 }
 
 /**
@@ -104,13 +156,30 @@ export function hojasS13(
   anioServicio: number,
   desde: number,
   hasta: number,
+  revision: string = REVISION_VIGENTE,
 ): HojaS13[] {
   const personas = new Map(db.personas.map((p) => [p.id, p]));
-  const territorios = db.territorios
-    .filter((t) => t.id >= desde && t.id <= hasta)
-    .sort((a, b) => a.id - b.id);
+  // Con el mapa vigente, los territorios del catálogo (con su acarreo capturado
+  // a mano); con una numeración retirada, solo sus números y el acarreo guardado.
+  const anterior = db.config.mapasAnteriores?.find((m) => m.revision === revision);
+  const territorios: { id: number; acarreo: Fecha | null | undefined }[] =
+    revision === REVISION_VIGENTE
+      ? db.territorios
+          .filter((t) => t.id >= desde && t.id <= hasta)
+          .sort((a, b) => a.id - b.id)
+          .map((t) => ({ id: t.id, acarreo: t.ultimaVezCompletado }))
+      : Array.from({ length: Math.max(0, Math.min(hasta, anterior?.totalTerritorios ?? 0) - desde + 1) }, (_, i) => ({
+          id: desde + i,
+          acarreo: anterior?.ultimaVezCompletado[desde + i],
+        }));
   const delAnio = db.asignaciones
-    .filter((a) => a.anioServicio === anioServicio && a.territorioId >= desde && a.territorioId <= hasta)
+    .filter(
+      (a) =>
+        a.anioServicio === anioServicio &&
+        revisionDe(a) === revision &&
+        a.territorioId >= desde &&
+        a.territorioId <= hasta,
+    )
     .sort((x, y) =>
       x.fechaAsignacion < y.fechaAsignacion ? -1 : x.fechaAsignacion > y.fechaAsignacion ? 1 : x.territorioId - y.territorioId,
     );
@@ -127,19 +196,19 @@ export function hojasS13(
   }
 
   const ultima = new Map<number, Fecha | null>(
-    territorios.map((t) => [t.id, ultimaVezCompletado(db, t, anioServicio)]),
+    territorios.map((t) => [t.id, ultimaCompletada(db, revision, t.id, anioServicio, t.acarreo)]),
   );
   return paginas.map((pagina) => {
-    const renglones = territorios.map((territorio) => ({
-      territorio,
-      ultimaVezCompletado: ultima.get(territorio.id) ?? null,
+    const renglones = territorios.map(({ id }) => ({
+      territorioId: id,
+      ultimaVezCompletado: ultima.get(id) ?? null,
       bloques: pagina
-        .filter((a) => a.territorioId === territorio.id)
+        .filter((a) => a.territorioId === id)
         .map((a) => ({ asignacion: a, persona: personas.get(a.personaId) })),
     }));
     for (const r of renglones) {
       const completadas = r.bloques.map((b) => b.asignacion.fechaCompletado).filter(Boolean) as Fecha[];
-      if (completadas.length) ultima.set(r.territorio.id, completadas.sort()[completadas.length - 1]);
+      if (completadas.length) ultima.set(r.territorioId, completadas.sort()[completadas.length - 1]);
     }
     return { renglones };
   });

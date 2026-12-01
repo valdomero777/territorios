@@ -5,6 +5,16 @@ import type { BaseDatos, CasaMarcada, Config, Cuadra, Fecha, ID, Jornada, LatLng
 
 export const VERSION_BD = 1;
 
+/**
+ * Numeración de los datos guardados antes de que la app anotara la revisión del
+ * mapa: hasta noviembre de 2026 todo se capturó sobre el mapa 04/26.
+ */
+export const REVISION_SIN_MARCA = "04/26";
+
+/** `true` si los datos guardados siguen numerados con otro mapa que el de la app. */
+export const datosConOtroMapa = (db: BaseDatos) =>
+  (db.config.revisionMapa ?? REVISION_SIN_MARCA) !== mapaBase.meta.revision;
+
 export const NOTA_ROL_POR_DEFECTO =
   "Los encargados se comprometen a estar temprano y cumplir con su privilegio (Mateo 5:37); " +
   "de no poder, deberán avisar. La reunión deberá durar de 5 a 7 minutos máximo, con todo y la " +
@@ -58,52 +68,54 @@ export function territoriosIniciales(): Territorio[] {
 /**
  * Semilla del catálogo de "casas marcadas" (no visitar), tomada del control en
  * papel de la congregación ("Casas Marcadas 2026.pdf"). Las fechas venían como
- * "?" en varias filas: quedan sin capturar (`undefined`), no se inventan.
+ * "?" en varias filas: quedan sin capturar (`undefined`), no se inventan. Los
+ * números de territorio de esa lista no correspondían a ningún mapa reciente;
+ * aquí van reubicados por calle sobre el mapa 11/26.
  */
 export function casasMarcadasIniciales(): CasaMarcada[] {
   const filas: [number, string, string | null][] = [
-    [1, "Aurora Boreal 203", "2025-01-26"],
-    [4, "Av. Las Nubes 227", "2017-10-28"],
-    [4, "Av. Las Nubes 229", "2017-10-28"],
-    [4, "Nacarada 219", "2017-10-07"],
-    [4, "Av. Las Nubes 203", "2024-01-26"],
-    [6, "Privada Gema 103", "2016-06-01"],
-    [11, "Valle Dorado 329", "2017-01-29"],
+    [40, "Aurora Boreal 203", "2025-01-26"],
+    [41, "Av. Las Nubes 227", "2017-10-28"],
+    [41, "Av. Las Nubes 229", "2017-10-28"],
+    [10, "Nacarada 219", "2017-10-07"],
+    [41, "Av. Las Nubes 203", "2024-01-26"],
+    [12, "Privada Gema 103", "2016-06-01"],
+    [16, "Valle Dorado 329", "2017-01-29"],
     [13, "Armenia 106", "2018-02-01"],
     [14, "Abisinia 130", null],
     [14, "Asiria 121", null],
-    [15, "Sexta 112", null],
-    [15, "16 de Septiembre 116", null],
-    [17, "Rembrandt 226", "2016-09-11"],
-    [17, "Rembrandt 229", "2016-09-11"],
-    [17, "Tiziano 230", "2017-05-09"],
-    [17, "Tiziano 226", "2017-05-09"],
-    [17, "Leonardo Da Vinci 129", "2017-05-09"],
-    [18, "Nicolas Hernandez 125", "2018-11-23"],
-    [18, "Manuel Medina 149", "2018-11-23"],
-    [18, "Lorenzo Avalos 105", "2019-09-26"],
-    [19, "German Gedovius 140", "2016-12-17"],
-    [20, "Agustin Castro 149", "2018-12-21"],
-    [20, "Agustin Castro 171", "2018-12-21"],
-    [21, "El Llano 206", null],
-    [21, "El Llano 218", null],
-    [21, "Pradera 324", null],
-    [22, "Torneros 300", "2018-09-01"],
-    [22, "Fogoneros 106", "2018-09-01"],
-    [23, "San Jose 101", null],
-    [24, "Calixto Contreras 154", "2016-09-02"],
-    [24, "Torneros 123", "2016-09-02"],
-    [24, "Torneros 117", "2018-09-21"],
-    [24, "Severino Ceniceros 140", "2018-09-21"],
-    [25, "Blas Corral 110", "2017-04-01"],
-    [25, "Severino Ceniceros 116", "2018-10-01"],
-    [27, "Miguel Laveaga 206", null],
-    [27, "Donato Guerra 223", "2017-01-04"],
+    [11, "Sexta 112", null],
+    [13, "16 de Septiembre 116", null],
+    [37, "Rembrandt 226", "2016-09-11"],
+    [37, "Rembrandt 229", "2016-09-11"],
+    [39, "Tiziano 230", "2017-05-09"],
+    [39, "Tiziano 226", "2017-05-09"],
+    [37, "Leonardo Da Vinci 129", "2017-05-09"],
+    [24, "Nicolas Hernandez 125", "2018-11-23"],
+    [24, "Manuel Medina 149", "2018-11-23"],
+    [38, "Lorenzo Avalos 105", "2019-09-26"],
+    [36, "German Gedovius 140", "2016-12-17"],
+    [35, "Agustin Castro 149", "2018-12-21"],
+    [35, "Agustin Castro 171", "2018-12-21"],
+    [34, "El Llano 206", null],
+    [34, "El Llano 218", null],
+    [34, "Pradera 324", null],
+    [32, "Torneros 300", "2018-09-01"],
+    [32, "Fogoneros 106", "2018-09-01"],
+    [25, "San Jose 101", null],
+    [30, "Calixto Contreras 154", "2016-09-02"],
+    [32, "Torneros 123", "2016-09-02"],
+    [32, "Torneros 117", "2018-09-21"],
+    [30, "Severino Ceniceros 140", "2018-09-21"],
+    [30, "Blas Corral 110", "2017-04-01"],
+    [30, "Severino Ceniceros 116", "2018-10-01"],
+    [26, "Miguel Laveaga 206", null],
+    [26, "Donato Guerra 223", "2017-01-04"],
     [27, "Doroteo Arango 132", "2018-04-01"],
-    [28, "Enrique R. Najera 227", "2018-04-01"],
-    [28, "Doroteo Arango 212", null],
-    [30, "Jose Vasconcelos 161", "2017-04-28"],
-    [36, "Calle Huerto 111, Jardines del Real", "2026-04-14"],
+    [27, "Enrique R. Najera 227", "2018-04-01"],
+    [27, "Doroteo Arango 212", null],
+    [18, "Jose Vasconcelos 161", "2017-04-28"],
+    [24, "Calle Huerto 111, Jardines del Real", "2026-04-14"],
   ];
   return filas.map(([territorioId, direccion, fechaInicial]) => ({
     id: nuevoId("casa"),
@@ -118,7 +130,7 @@ export function baseInicial(): BaseDatos {
   const inicio = hoy();
   return {
     version: VERSION_BD,
-    config: { ...CONFIG_POR_DEFECTO },
+    config: { ...CONFIG_POR_DEFECTO, revisionMapa: mapaBase.meta.revision },
     territorios: territoriosIniciales(),
     personas: [],
     puntosReunion: [],
@@ -261,6 +273,10 @@ export function migrar(db: BaseDatos): BaseDatos {
         ? db.config.modalidades
         : base.config.modalidades,
       notaRol: db.config?.notaRol ?? base.config.notaRol,
+      // Datos guardados sin la marca vienen del mapa 04/26; una base nueva nace
+      // con el mapa vigente.
+      revisionMapa:
+        db.config?.revisionMapa ?? (db.territorios?.length ? REVISION_SIN_MARCA : base.config.revisionMapa),
     },
     territorios: aplicarGeometriaEditada(territorios, geometriaEditada),
     personas,

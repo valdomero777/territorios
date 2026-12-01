@@ -8,7 +8,7 @@ import { construirIndice, resumenGlobal, resumenesTerritorio } from "../domain/e
 import type { Indice, ResumenGlobal, ResumenTerritorio } from "../domain/estado";
 import { areaYCentroide } from "../domain/mapa";
 import { hoy, sumarDias } from "../domain/fechas";
-import { anioServicioDe } from "../domain/s13";
+import { REVISION_VIGENTE, anioServicioDe, revisionDe } from "../domain/s13";
 import type {
   AsignacionTerritorio, BaseDatos, CasaMarcada, Ciclo, Config, Cuadra, Fecha, Jornada, LatLng,
   Persona, PuntoReunion, Registro, Territorio,
@@ -369,7 +369,10 @@ export function ProveedorApp({ children }: { children: ReactNode }) {
           // Un territorio no puede estar en dos manos a la vez: si había una
           // asignación abierta, se cierra el día anterior a la nueva entrega.
           const abierta = d.asignaciones.find(
-            (a) => a.territorioId === territorioId && a.fechaCompletado === null,
+            (a) =>
+              a.territorioId === territorioId &&
+              a.fechaCompletado === null &&
+              revisionDe(a) === REVISION_VIGENTE,
           );
           const asignaciones = abierta
             ? d.asignaciones.map((a) =>
@@ -389,6 +392,7 @@ export function ProveedorApp({ children }: { children: ReactNode }) {
                 fechaAsignacion,
                 fechaCompletado: null,
                 anioServicio: anioServicioDe(fechaAsignacion),
+                mapa: REVISION_VIGENTE,
                 notas,
                 creada: new Date().toISOString(),
               },
@@ -405,7 +409,8 @@ export function ProveedorApp({ children }: { children: ReactNode }) {
           const asignaciones = d.asignaciones.map((x) =>
             x.id === id ? { ...x, fechaCompletado } : x,
           );
-          if (!registrarCuadras) return { ...d, asignaciones };
+          // Las cuadras de un renglón de otra numeración ya no existen con ese número.
+          if (!registrarCuadras || revisionDe(a) !== REVISION_VIGENTE) return { ...d, asignaciones };
 
           const territorio = d.territorios.find((t) => t.id === a.territorioId);
           const ciclo = cicloDe(d, fechaCompletado);

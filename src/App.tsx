@@ -10,6 +10,8 @@ import { VistaCatalogos } from "./views/VistaCatalogos";
 import { VistaAjustes } from "./views/VistaAjustes";
 import { BarraAvance } from "./components/ui";
 import { LimiteError } from "./components/LimiteError";
+import { datosConOtroMapa } from "./domain/db";
+import { mapaBase } from "./domain/mapa";
 
 type Vista =
   | "hoy" | "mapa" | "territorios" | "rol" | "metricas" | "catalogos" | "ajustes";
@@ -42,6 +44,14 @@ function Interfaz() {
           <BarraAvance valor={global.avance} />
         </div>
       </div>
+
+      {datosConOtroMapa(db) && (
+        <div className="aviso-nube">
+          ⚠ La app ya usa el mapa {mapaBase.meta.revision}, pero los datos siguen numerados con el mapa{" "}
+          {db.config.revisionMapa ?? "anterior"}: las cuadras que ves no coinciden con lo registrado. No
+          registres nada hasta que el encargado importe la migración (Ajustes → Importar respaldo).
+        </div>
+      )}
 
       {nubeFallando && (
         <div className="aviso-nube">

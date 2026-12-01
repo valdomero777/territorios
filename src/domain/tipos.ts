@@ -195,8 +195,26 @@ export interface AsignacionTerritorio {
   fechaCompletado: Fecha | null;
   /** Año de servicio al que pertenece el renglón (septiembre a agosto). */
   anioServicio: number;
+  /**
+   * Revisión del mapa con cuya numeración se llenó el renglón ("04/26",
+   * "11/26"…). Cuando la congregación renumera el territorio, los renglones
+   * viejos se quedan con su número de entonces, igual que en papel. Sin el
+   * campo: el mapa vigente.
+   */
+  mapa?: string;
   notas?: string;
   creada: Instante;
+}
+
+/**
+ * Numeración de un mapa que ya no está vigente. Solo la usa el S-13 para
+ * reimprimir las hojas que se llenaron con ella; la geometría ya no existe.
+ */
+export interface MapaAnterior {
+  revision: string;
+  totalTerritorios: number;
+  /** Acarreo del S-13 que tenía cada territorio con esa numeración. */
+  ultimaVezCompletado: Record<number, Fecha>;
 }
 
 /** Una vuelta completa al territorio de la congregación. */
@@ -229,6 +247,14 @@ export interface Config {
   umbralMedio: number;
   /** Meta de cuadras por semana, usada en la proyección de cierre de ciclo. */
   metaCuadrasSemana: number;
+  /**
+   * Revisión del mapa con cuya numeración están guardados territorios,
+   * registros y casas marcadas. Si no coincide con el mapa base de la app, los
+   * datos todavía no se migraron a la numeración nueva.
+   */
+  revisionMapa?: string;
+  /** Numeraciones retiradas, para reimprimir el S-13 de esos meses. */
+  mapasAnteriores?: MapaAnterior[];
 }
 
 export interface BaseDatos {
